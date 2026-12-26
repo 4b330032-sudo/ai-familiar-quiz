@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>〔AI 熟不熟〕線上互動是非題競賽</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --bg-0: #070b18;
+      --bg-1: #0e1630;
+      --card: rgba(19, 29, 58, 0.92);
+      --card-border: rgba(130, 165, 255, 0.24);
+      --text: #eef3ff;
+      --muted: #9eb0dc;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --yes: #10b981;
+      --no: #f43f5e;
+      --gold: #f59e0b;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-top: env(safe-area-inset-top, 0px);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at 20% 0%, #1d2c5e 0%, var(--bg-0) 60%);
+      padding-top: var(--safe-top);
+      overflow-x: hidden;
+    }
+    .hidden { display: none !important; }
+    .app {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 18px 16px calc(32px + var(--safe-bottom));
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: clamp(1.2rem, 3vw, 1.65rem);
+      letter-spacing: 0.04em;
+    }
+    .badge {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #bae6fd;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-warn {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: rgba(245, 158, 11, 0.55);
+      color: #fde68a;
+    }
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      touch-action: manipulation;
+      min-height: 52px;
+      border-radius: 14px;
+      border: 1px solid var(--card-border);
+      background: rgba(15, 23, 48, 0.85);
+      color: var(--text);
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #061024;
+      border-color: transparent;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      padding: 20px;
+      margin-bottom: 16px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    }
+    h2 { margin: 0 0 12px; font-size: 1.12rem; }
+    .muted { color: var(--muted); font-size: 0.92rem; line-height: 1.5; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .grid-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (max-width: 640px) {
+      .grid-3 { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    .choice {
+      touch-action: manipulation;
+      text-align: left;
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px solid var(--card-border);
+      background: rgba(12, 19, 40, 0.78);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .choice.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.16);
+    }
+    .choice strong { display: block; font-size: 1rem; margin-bottom: 4px; }
+    .choice span { color: var(--muted); font-size: 0.85rem; }
+    .btn {
+      touch-action: manipulation;
+      min-height: 46px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--card-border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.96rem;
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #051024;
+      border: none;
+    }
+    .btn-warn {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: rgba(245, 158, 11, 0.6);
+      color: #fde68a;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, select {
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: rgba(8, 13, 28, 0.9);
+      color: var(--text);
+      font-size: 0.98rem;
+    }
+    .progress-wrap {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      margin: 12px 0 16px;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, var(--yes), var(--accent), var(--gold));
+      transition: width 0.25s linear;
+    }
+    .q-box {
+      font-size: clamp(1.22rem, 3.2vw, 1.72rem);
+      font-weight: 800;
+      line-height: 1.48;
+      margin: 10px 0 16px;
+    }
+    .answer-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .ans-btn {
+      touch-action: manipulation;
+      min-height: 70px;
+      border-radius: 16px;
+      border: none;
+      font-size: 1.35rem;
+      font-weight: 900;
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    .ans-btn:active { transform: scale(0.97); }
+    .ans-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .ans-yes { background: linear-gradient(135deg, #059669, #10b981); }
+    .ans-no { background: linear-gradient(135deg, #e11d48, #f43f5e); }
+    @media (max-width: 640px) {
+      .game-active-pad { padding-bottom: calc(114px + var(--safe-bottom)); }
+      #gameScreen:not(.hidden) .mobile-sticky-answers:not(.hidden) {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 40;
+        padding: 10px 14px calc(12px + var(--safe-bottom));
+        background: rgba(7, 11, 24, 0.96);
+        border-top: 1px solid var(--card-border);
+        backdrop-filter: blur(12px);
+        margin: 0;
+      }
+    }
+    .status-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 6px;
+      background: #94a3b8;
+    }
+    .status-dot.ok { background: #10b981; }
+    .status-dot.warn { background: #f59e0b; }
+    .room-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--card-border);
+      background: rgba(9, 15, 34, 0.82);
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .player-chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(129, 140, 248, 0.16);
+      border: 1px solid rgba(129, 140, 248, 0.4);
+      font-size: 0.9rem;
+    }
+    .feedback {
+      padding: 14px;
+      border-radius: 14px;
+      margin-top: 14px;
+      border: 1px solid var(--card-border);
+      background: rgba(10, 18, 40, 0.9);
+      line-height: 1.55;
+    }
+    .history-item {
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--card-border);
+      margin-bottom: 8px;
+      background: rgba(10, 16, 34, 0.78);
+    }
+    label.check-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    label.check-row input { width: 20px; height: 20px; min-height: 20px; accent-color: var(--accent); }
+    .toast {
+      position: fixed;
+      top: calc(14px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #e0f2fe;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      max-width: 92vw;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="toastBox" class="toast hidden"></div>
+
+  <div class="app" id="appRoot">
+    <!-- 頂部導覽列 -->
+    <div class="topbar">
+      <div class="brand">
+        <span>〔AI 熟不熟〕</span>
+        <span class="badge">內建 100 題</span>
+      </div>
+      <div class="row">
+        <button class="btn" id="voiceToggleBtn" type="button">🔊 語音：開</button>
+        <button class="btn" id="homeBtn" type="button">🏠 首頁</button>
+      </div>
+    </div>
+
+    <!-- 首頁分流 -->
+    <div id="homeScreen">
+      <div class="mode-tabs">
+        <button class="tab-btn active" id="tabSoloBtn" type="button">🎯 單人練習</button>
+        <button class="tab-btn" id="tabMpBtn" type="button">⚔️ 多人線上 PK</button>
+      </div>
+
+      <!-- 單人設定 -->
+      <div id="soloSetup">
+        <div class="card">
+          <h2>① 選擇角色</h2>
+          <div class="grid-3" id="roleGrid">
+            <button class="choice active" data-role="player" type="button">
+              <strong>🎮 參賽者</strong>
+              <span>親自搶答計分（+1 / -1），每題限時 15 秒。</span>
+            </button>
+            <button class="choice" data-role="judge" type="button">
+              <strong>⚖️ 裁判</strong>
+              <span>主持控場、播放語音與手動揭曉解析。</span>
+            </button>
+            <button class="choice" data-role="spectator" type="button">
+              <strong>👀 觀戰者</strong>
+              <span>觀看 AI 模擬作答與即時解析。</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>② 選擇題數與作答模式</h2>
+          <div class="grid-counts" id="countGrid" style="margin-bottom:12px;">
+            <button class="btn" data-count="5" type="button">5 題</button>
+            <button class="btn btn-primary" data-count="10" type="button">10 題</button>
+            <button class="btn" data-count="15" type="button">15 題</button>
+            <button class="btn" data-count="20" type="button">20 題</button>
+            <button class="btn" data-count="50" type="button">50 題</button>
+            <button class="btn" data-count="100" type="button">100 題</button>
+          </div>
+          <div class="grid-2" id="soloModeGrid">
+            <button class="choice active" data-mode="direct" type="button">
+              <strong>⚡ 看到題目就可以直接作答</strong>
+              <span>題目出現立即開始 15 秒倒數（鍵盤 O/Y/←/1 是，X/N/→/2 否）。</span>
+            </button>
+            <button class="choice" data-mode="listen" type="button">
+              <strong>🎧 聽完題目再作答</strong>
+              <span>語音朗讀結束後才開放作答與計時。</span>
+            </button>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" id="startSoloBtn" type="button" style="width:100%;min-height:54px;font-size:1.1rem;">
+          🚀 開始比賽
+        </button>
+      </div>
+
+      <!-- 多人線上 PK 入口 -->
+      <div id="mpSetup" class="hidden">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+            <div>
+              <h2 style="margin:0;">⚔️ 多人線上 PK 大廳</h2>
+              <div class="muted"><span class="status-dot" id="mpNetDot"></span><span id="mpNetText">準備連線...</span></div>
+            </div>
+            <div class="row">
+              <button class="btn" id="mpReconnectBtn" type="button">↻ 重連</button>
+              <button class="btn btn-warn" id="mpQuickMatchBtn" type="button">⚡ 快速配對</button>
+            </div>
+          </div>
+
+          <div class="row" style="margin-bottom:12px;">
+            <input id="mpNicknameInput" type="text" placeholder="輸入你的暱稱" maxlength="16" style="flex:1;min-width:150px;" />
+            <input id="mpRoomInput" type="text" placeholder="輸入 4 碼房號" maxlength="8" style="width:140px;text-transform:uppercase;" />
+            <button class="btn" id="mpJoinRoomBtn" type="button">加入房號</button>
+            <button class="btn btn-primary" id="mpCreateRoomBtn" type="button">✨ 建立房間</button>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div>
+              <div class="muted" style="margin-bottom:4px;">房主題數（不限人數直到房主開始）</div>
+              <select id="mpCountSelect" style="width:100%;">
+                <option value="5">5 題</option>
+                <option value="10" selected>10 題</option>
+                <option value="15">15 題</option>
+                <option value="20">20 題</option>
+              </select>
+            </div>
+            <div>
+              <div class="muted" style="margin-bottom:4px;">房主作答模式</div>
+              <select id="mpModeSelect" style="width:100%;">
+                <option value="direct">看到題目就可以直接作答</option>
+                <option value="listen">大家聽完題目才可以作答</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="check-row">
+            <input type="checkbox" id="mpPublicCheck" checked />
+            <span>🌐 公開到大廳（開啟後陌生人可免房號直接加入）</span>
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+            <h2 style="margin:0;">🌐 公開房間列表</h2>
+            <button class="btn" id="mpRefreshLobbyBtn" type="button">🔄 重新整理</button>
+          </div>
+          <div id="mpPublicRoomsList" class="muted">搜尋公開房間中...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 多人等待室 -->
+    <div id="mpLobbyScreen" class="card hidden">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0;">房間 <span id="lobbyRoomCode">----</span> <span class="badge" id="lobbyPublicBadge">公開房</span></h2>
+          <div class="muted" id="lobbyMeta">模式：直接作答｜題數：10 題</div>
+        </div>
+        <div class="row">
+          <button class="btn" id="copyRoomLinkBtn" type="button">🔗 複製連結</button>
+          <button class="btn" id="leaveRoomBtn" type="button">離開</button>
+        </div>
+      </div>
+      <div class="row" id="lobbyPlayers" style="margin-bottom:14px;"></div>
+      <div class="row" id="hostControls">
+        <button class="btn btn-primary" id="mpStartGameBtn" type="button" style="flex:1;min-height:50px;">🚀 房主開始比賽</button>
+      </div>
+      <div class="muted" id="guestWaitText" style="margin-top:8px;">等待房主按下「開始比賽」...（人數不上限）</div>
+    </div>
+
+    <!-- 遊戲進行畫面（單人 & 多人共用） -->
+    <div id="gameScreen" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div class="row">
+            <span class="badge" id="qCounter">第 1 / 10 題</span>
+            <span class="badge" id="qTopic">主題</span>
+            <span class="badge badge-warn hidden" id="practiceBadge">🎯 錯題練習模式</span>
+          </div>
+          <div class="row">
+            <span class="badge" id="scoreBadge">得分：0</span>
+            <span class="badge badge-warn" id="timerBadge">15s</span>
+          </div>
+        </div>
+        <div class="progress-wrap"><div class="progress-bar" id="timerBar"></div></div>
+        <div class="q-box" id="questionText">載入題目中...</div>
+        <div class="row">
+          <button class="btn" id="replayVoiceBtn" type="button">🔁 重播語音</button>
+          <button class="btn hidden" id="judgeRevealBtn" type="button">⚖️ 揭曉答案</button>
+          <button class="btn btn-primary hidden" id="nextQuestionBtn" type="button">下一題 →</button>
+        </div>
+
+        <div class="answer-grid mobile-sticky-answers" id="answerGrid">
+          <button class="ans-btn ans-yes" id="btnYes" type="button">○ 是</button>
+          <button class="ans-btn ans-no" id="btnNo" type="button">✕ 否</button>
+        </div>
+
+        <div class="feedback hidden" id="feedbackBox"></div>
+      </div>
+
+      <div class="card hidden" id="mpScoreboardCard">
+        <h2>即時搶答排行榜</h2>
+        <div id="mpScoreboardList"></div>
+      </div>
+    </div>
+
+    <!-- 結算畫面 -->
+    <div id="resultScreen" class="card hidden">
+      <h2 id="resultTitle">比賽結束</h2>
+      <p class="muted" id="resultSummary"></p>
+      <div class="row" style="margin-bottom:14px;">
+        <button class="btn btn-warn hidden" id="practiceWrongBtn" type="button">🎯 錯題練習 (0 題)</button>
+        <button class="btn btn-primary" id="playAgainBtn" type="button">🔄 再玩一局</button>
+        <button class="btn" id="backHomeResultBtn" type="button">🏠 返回首頁</button>
+      </div>
+      <div class="row" id="historyFilterRow" style="margin-bottom:10px;">
+        <button class="btn" id="filterAllBtn" type="button">全部紀錄</button>
+        <button class="btn" id="filterWrongBtn" type="button">只看錯題</button>
+      </div>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const QUESTIONS = [
+        {"題號":1,"主題":"回答可信度","題目":"回答寫得很肯定，就能證明 AI 查過資料。","答案":"否","解析":"肯定的語氣只反映表達方式，不能證明模型查過來源。","來源":"OpenAI｜ChatGPT 的回答可信嗎？"},
+        {"題號":2,"主題":"回答可信度","題目":"即使列出作者與期刊，這篇論文仍可能不存在。","答案":"是","解析":"模型可能拼出看似完整的引用，須用篇名、作者回查期刊。","來源":"OpenAI｜ChatGPT 的回答可信嗎？"},
+        {"題號":3,"主題":"回答可信度","題目":"只要引號完整，就能把 AI 給的句子當成作者原話。","答案":"否","解析":"引號只標示格式，必須找到原文才能確認逐字引述。","來源":"OpenAI｜ChatGPT 的回答可信嗎？"},
+        {"題號":4,"主題":"回答可信度","題目":"整理簡報前，應回到原始統計核對 AI 提供的數字。","答案":"是","解析":"確認數字時還要對照統計期間、單位與調查對象。","來源":"OpenAI｜ChatGPT 的回答可信嗎？"},
+        {"題號":5,"主題":"回答可信度","題目":"生成的文章文法正確，代表其中日期也可信。","答案":"否","解析":"文句流暢和日期正確是兩件事，日期要另外查核。","來源":"OpenAI｜ChatGPT 的回答可信嗎？"},
+        {"題號":6,"主題":"工具與時效","題目":"查本週異動時，可以要求搜尋近期公告再核對日期。","答案":"是","解析":"近期公告有助補足訓練資料的時間落差，還要看生效時間。","來源":"OpenAI｜ChatGPT 的回答可信嗎？"},
+        {"題號":7,"主題":"工具與時效","題目":"只要打開聊天視窗，模型就已讀過今天的全部新聞。","答案":"否","解析":"聊天視窗不代表已連網查詢，更不代表讀過所有新聞。","來源":"OpenAI｜ChatGPT 的回答可信嗎？"},
+        {"題號":8,"主題":"工具與時效","題目":"處理一份試算表時，可用資料分析工具協助畫圖。","答案":"是","解析":"在支援資料分析的環境中，可以請工具從表格產生圖表。","來源":"OpenAI｜ChatGPT 的回答可信嗎？"},
+        {"題號":9,"主題":"工具與時效","題目":"回答附上搜尋結果，就可以跳過資料日期的檢查。","答案":"否","解析":"舊公告也可能出現在搜尋結果中，需核對日期。","來源":"OpenAI｜ChatGPT 的回答可信嗎？"},
+        {"題號":10,"主題":"工具與時效","題目":"問最新規定時，值得確認模型是否真的用了搜尋工具。","答案":"是","解析":"是否查過近期資料會影響時效判斷，可以要求列出查到的來源。","來源":"OpenAI｜ChatGPT 的回答可信嗎？"},
+        {"題號":11,"主題":"說清楚需求","題目":"寫給新生的說明，先告訴 AI 讀者沒修過這門課。","答案":"是","解析":"交代先備知識能幫助模型決定哪些概念要先解釋。","來源":"OpenAI｜ChatGPT 提示方法"},
+        {"題號":12,"主題":"說清楚需求","題目":"只要提示夠長，無關的背景也能讓答案更準確。","答案":"否","解析":"無關細節會模糊任務，長度不是清楚程度的指標。","來源":"OpenAI｜ChatGPT 提示方法"},
+        {"題號":13,"主題":"說清楚需求","題目":"請 AI「做得好一點」比指定檢查項目更清楚。","答案":"否","解析":"具體的檢查清單比「更好」更容易執行與驗收。","來源":"OpenAI｜ChatGPT 提示方法"},
+        {"題號":14,"主題":"說清楚需求","題目":"希望結果能貼進表格，可以先說明欄位名稱。","答案":"是","解析":"指定欄名能讓模型知道要如何組織輸出。","來源":"OpenAI｜ChatGPT 提示方法"},
+        {"題號":15,"主題":"說清楚需求","題目":"同一句「請摘要」加上使用目的，能幫助 AI 選擇重點。","答案":"是","解析":"給自己複習與給主管決策，摘要需要的重點可能不同。","來源":"OpenAI｜ChatGPT 提示方法"},
+        {"題號":16,"主題":"追問與改寫","題目":"第一版太難懂，唯一的做法是另開新對話。","答案":"否","解析":"可在原對話指出困難，請模型根據初稿調整。","來源":"OpenAI｜ChatGPT 提示方法"},
+        {"題號":17,"主題":"追問與改寫","題目":"可以指出哪個詞太專業，請 AI 改成生活用語。","答案":"是","解析":"指出不懂的詞，比只說「太難」更具體。","來源":"OpenAI｜ChatGPT 提示方法"},
+        {"題號":18,"主題":"追問與改寫","題目":"草稿太長時，可指定要保留的兩個重點再縮短。","答案":"是","解析":"指定保留內容能降低縮寫時刪掉重點的機會。","來源":"OpenAI｜ChatGPT 提示方法"},
+        {"題號":19,"主題":"追問與改寫","題目":"把語氣改得更正式，就完成了事實查核。","答案":"否","解析":"文風可以改變，但內容是否正確仍須查證。","來源":"OpenAI｜ChatGPT 提示方法"},
+        {"題號":20,"主題":"追問與改寫","題目":"要調整文風，只需要重送原問題，不必說明期望的語氣。","答案":"否","解析":"重送原問句可能換來不同文字，卻沒有交代希望的風格。","來源":"OpenAI｜ChatGPT 提示方法"},
+        {"題號":21,"主題":"範例與格式","題目":"希望每筆資料有固定格式，可以先示範一筆。","答案":"是","解析":"範例可以直接示範欄位、順序和格式。","來源":"Anthropic｜Claude 提示設計"},
+        {"題號":22,"主題":"範例與格式","題目":"示範資料裡加入缺值情況，有助說明例外要怎麼處理。","答案":"是","解析":"例外範例能說明沒有資料時要留白或標示缺漏。","來源":"Anthropic｜Claude 提示設計"},
+        {"題號":23,"主題":"範例與格式","題目":"範例用的是小明，正式輸出就應該把所有名字都寫成小明。","答案":"否","解析":"範例中的名字是示意值，正式內容要以實際資料為準。","來源":"Anthropic｜Claude 提示設計"},
+        {"題號":24,"主題":"範例與格式","題目":"給一堆無關範例，比挑幾個符合需求的例子更能說明任務。","答案":"否","解析":"相關性比堆積範例更重要，無關案例容易混淆要求。","來源":"Anthropic｜Claude 提示設計"},
+        {"題號":25,"主題":"範例與格式","題目":"用標題分開「範例」與「待整理資料」有助於避免混用。","答案":"是","解析":"分區標示可以幫助模型區分模仿格式與實際處理的資料。","來源":"Anthropic｜Claude 提示設計"},
+        {"題號":26,"主題":"指令與背景","題目":"想要三欄表格，只寫「整理漂亮」就已指定欄數。","答案":"否","解析":"「漂亮」沒有指定欄位數，需要明說三欄及各欄內容。","來源":"Anthropic｜Claude 提示設計"},
+        {"題號":27,"主題":"指令與背景","題目":"要求保留專有名詞時，可以解釋要跟原始表格比對。","答案":"是","解析":"說明用途有助模型知道為何不能任意改寫術語。","來源":"Anthropic｜Claude 提示設計"},
+        {"題號":28,"主題":"指令與背景","題目":"有先後順序的任務，故意省略順序能減少誤會。","答案":"否","解析":"工作若有依賴關係，應清楚寫出先後順序。","來源":"Anthropic｜Claude 提示設計"},
+        {"題號":29,"主題":"指令與背景","題目":"要求先檢查再修改，可以明列成兩個步驟。","答案":"是","解析":"明列步驟可以讓模型知道何時才開始修改。","來源":"Anthropic｜Claude 提示設計"},
+        {"題號":30,"主題":"指令與背景","題目":"告訴 AI 文件要給誰讀，對它調整解釋方式沒有幫助。","答案":"否","解析":"讀者的背景會影響術語、語氣和解釋深度。","來源":"Anthropic｜Claude 提示設計"},
+        {"題號":31,"主題":"Agent 任務驗收","題目":"程式能打開，就表示所有功能都已驗收。","答案":"否","解析":"程式啟動只是其中一項檢查，還要操作各項功能。","來源":"Anthropic｜Claude Code 實作建議"},
+        {"題號":32,"主題":"Agent 任務驗收","題目":"給定測試輸入和預期輸出，有助 Agent 自行找出差異。","答案":"是","解析":"明確的預期結果能讓工具比對實際輸出。","來源":"Anthropic｜Claude Code 實作建議"},
+        {"題號":33,"主題":"Agent 任務驗收","題目":"新增搜尋功能後，可以用不存在的詞測試空結果。","答案":"是","解析":"空結果是搜尋功能的一種合理情境，值得單獨測試。","來源":"Anthropic｜Claude Code 實作建議"},
+        {"題號":34,"主題":"Agent 任務驗收","題目":"看到「完成」兩個字就足以證明檔案符合要求。","答案":"否","解析":"完成訊息是陳述，驗收需查看檔案或執行測試。","來源":"Anthropic｜Claude Code 實作建議"},
+        {"題號":35,"主題":"Agent 任務驗收","題目":"一筆正常資料測試成功，就不用再測缺少欄位的資料。","答案":"否","解析":"正常案例沒有測到缺少欄位時的處理方式。","來源":"Anthropic｜Claude Code 實作建議"},
+        {"題號":36,"主題":"Agent 權限與步驟","題目":"只需要讀檔時，可以限制工具的寫入權限。","答案":"是","解析":"讀取與修改屬於不同操作，可依需求分開授權。","來源":"Anthropic｜Claude Code 實作建議"},
+        {"題號":37,"主題":"Agent 權限與步驟","題目":"把「千萬不要修改」重複十遍就等同系統唯讀權限。","答案":"否","解析":"重複指令不會改變作業系統的檔案存取權限。","來源":"Anthropic｜Claude Code 實作建議"},
+        {"題號":38,"主題":"Agent 權限與步驟","題目":"每次都要檢查格式的工作，可以設定自動檢查程序。","答案":"是","解析":"固定流程可以用程式執行，減少遺漏。","來源":"Anthropic｜Claude Code 實作建議"},
+        {"題號":39,"主題":"Agent 權限與步驟","題目":"讓 Agent 能使用哪些工具，應依任務需要決定。","答案":"是","解析":"限制不需要的工具可以縮小誤操作範圍。","來源":"Anthropic｜Claude Code 實作建議"},
+        {"題號":40,"主題":"Agent 權限與步驟","題目":"只在聊天中說「不要碰這個資料夾」，就已經更改系統權限。","答案":"否","解析":"文字請求不會直接把資料夾設為唯讀。","來源":"Anthropic｜Claude Code 實作建議"},
+        {"題號":41,"主題":"Gemini 的來源","題目":"相關連結可能只與回答中的一段有關。","答案":"是","解析":"來源可能只和某一句相關，需要逐項對照。","來源":"Google｜Gemini 回覆的來源與相關連結"},
+        {"題號":42,"主題":"Gemini 的來源","題目":"Gemini 顯示的每個來源都一定是公開網頁。","答案":"否","解析":"來源也可能是上傳的檔案或已連結的工作區文件。","來源":"Google｜Gemini 回覆的來源與相關連結"},
+        {"題號":43,"主題":"Gemini 的來源","題目":"自己上傳的文件也可能出現在相關來源裡。","答案":"是","解析":"上傳檔案中的內容也可能成為 Gemini 回答的依據。","來源":"Google｜Gemini 回覆的來源與相關連結"},
+        {"題號":44,"主題":"Gemini 的來源","題目":"一則回答有三個連結，代表每句話都經過三次驗證。","答案":"否","解析":"多個連結可能各自只涵蓋局部內容。","來源":"Google｜Gemini 回覆的來源與相關連結"},
+        {"題號":45,"主題":"Gemini 的來源","題目":"只要看到相同關鍵字，就表示來源支持整段結論。","答案":"否","解析":"關鍵字一致只能說明主題相關，還要看原文如何描述。","來源":"Google｜Gemini 回覆的來源與相關連結"},
+        {"題號":46,"主題":"引用與連結","題目":"沒有來源按鈕，就證明這個回答是錯的。","答案":"否","解析":"沒有按鈕只表示這次未提供連結，無法直接判定真偽。","來源":"Google｜Gemini 回覆的來源與相關連結"},
+        {"題號":47,"主題":"引用與連結","題目":"想查證時，可以打開內文中的來源逐段對照。","答案":"是","解析":"開啟原文才能確認實際支持的範圍。","來源":"Google｜Gemini 回覆的來源與相關連結"},
+        {"題號":48,"主題":"引用與連結","題目":"程式碼只要是 AI 顯示的，就不必留意來源附的授權資訊。","答案":"否","解析":"程式碼來源可能附有授權條件，使用時應留意。","來源":"Google｜Gemini 回覆的來源與相關連結"},
+        {"題號":49,"主題":"引用與連結","題目":"沒有提供連結時，仍可另外查找可靠資料。","答案":"是","解析":"缺少連結時可以另找原始文件或可靠的交叉證據。","來源":"Google｜Gemini 回覆的來源與相關連結"},
+        {"題號":50,"主題":"引用與連結","題目":"查看程式碼來源時，有時也能看到開放原始碼授權資訊。","答案":"是","解析":"程式碼儲存庫引用有時會附上適用的授權資訊。","來源":"Google｜Gemini 回覆的來源與相關連結"},
+        {"題號":51,"主題":"偏見與查證","題目":"電腦生成的內容天生中立，不受歷史資料影響。","答案":"否","解析":"歷史資料中的偏見可能反映在生成結果中。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":52,"主題":"偏見與查證","題目":"介紹不同文化時，要看看是否遺漏當地人的觀點。","答案":"是","解析":"不同群體的資料有助於找出單一視角的盲點。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":53,"主題":"偏見與查證","題目":"同一個模型連續回答三次，就等於查了三個獨立來源。","答案":"否","解析":"同一模型的多次回答可能來自相同資訊，並非獨立證據。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":54,"主題":"偏見與查證","題目":"職業介紹反覆只呈現一種性別，值得檢查是否有刻板印象。","答案":"是","解析":"單一性別的反覆呈現可能強化刻板印象。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":55,"主題":"偏見與查證","題目":"大部分例子都來自同一個地區，便足以代表全世界。","答案":"否","解析":"局部資料未必涵蓋其他地區的情況。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":56,"主題":"合成影音","題目":"影片裡的聲音很像本人，仍可能是合成的。","答案":"是","解析":"合成技術也能模仿聲音，聽起來熟悉不足以證明身分。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":57,"主題":"合成影音","題目":"收到名人代言短片，可以先到本人官方管道查證。","答案":"是","解析":"原發布管道可以提供比轉傳片段更多的背景。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":58,"主題":"合成影音","題目":"只要嘴型對得上聲音，就能排除深偽影片。","答案":"否","解析":"同步的嘴型也是可以合成的影像特徵。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":59,"主題":"合成影音","題目":"懷疑同學被換臉，轉發全班讓大家投票是合適的查證方式。","答案":"否","解析":"大量轉傳可疑換臉內容可能傷害當事人與隱私。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":60,"主題":"合成影音","題目":"評估可疑影片時，也要考慮發布者想達成什麼目的。","答案":"是","解析":"發布動機可以協助辨識刻意誤導的可能性。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":61,"主題":"個資與隱私","題目":"示範整理表格時，用虛構名單能降低洩漏個資的風險。","答案":"是","解析":"練習格式通常不需要使用真人的聯絡資料。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":62,"主題":"個資與隱私","題目":"只要遮掉姓名，保留電話和地址就無法辨認本人。","答案":"否","解析":"電話與地址本身仍可能指向特定個人。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":63,"主題":"個資與隱私","題目":"使用聊天工具整理資料，輸入前不必檢查內容。","答案":"否","解析":"送出前應先查看是否含有敏感資訊。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":64,"主題":"個資與隱私","題目":"上傳截圖前，應留意角落是否顯示同學的帳號。","答案":"是","解析":"截圖邊角的帳號或通知也可能透露個人資訊。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":65,"主題":"個資與隱私","題目":"輸入資料前，應先了解服務如何處理這些內容。","答案":"是","解析":"服務的資料保存與使用方式會影響輸入風險。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":66,"主題":"學習與誠信","題目":"只要 AI 寫的是新句子，就可當作自己完成的心得繳交。","答案":"否","解析":"句子沒有抄到原文也不代表學生親自完成了心得。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":67,"主題":"學習與誠信","題目":"老師允許練習時，可以先試答再請 AI 給提示。","答案":"是","解析":"先嘗試再取得提示能保留自己的思考過程。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":68,"主題":"學習與誠信","題目":"註冊 AI 服務前要查看使用年齡和帳號條件。","答案":"是","解析":"不同服務對使用年齡與帳號可能有不同要求。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":69,"主題":"學習與誠信","題目":"同學都用某工具，就表示自己符合它的註冊條件。","答案":"否","解析":"他人的使用狀況不能代替自己的資格確認。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":70,"主題":"學習與誠信","題目":"允許 AI 協助找靈感等於允許整篇代寫。","答案":"否","解析":"發想和全文撰寫是不同的協助範圍。","來源":"教育部｜中小學生成式 AI 注意事項 2.1（學生版）"},
+        {"題號":71,"主題":"課程規範","題目":"依臺大外文系指引，可否用 AI 要看當門課教師的決定。","答案":"是","解析":"該系指引將同意與否交由教師決定。","來源":"臺大外文系｜學生使用生成式 AI 參考指引（2025.11.24）"},
+        {"題號":72,"主題":"課程規範","題目":"依臺大外文系指引，教師允許使用後就免除標註責任。","答案":"否","解析":"教師同意使用後，仍須交代使用範圍與出處。","來源":"臺大外文系｜學生使用生成式 AI 參考指引（2025.11.24）"},
+        {"題號":73,"主題":"課程規範","題目":"依臺大外文系指引，註明哪些段落用了 AI 有助說明使用範圍。","答案":"是","解析":"標出段落可讓讀者辨認哪些部分有 AI 參與。","來源":"臺大外文系｜學生使用生成式 AI 參考指引（2025.11.24）"},
+        {"題號":74,"主題":"課程規範","題目":"臺大外文系的課程規定能直接決定南臺每門課的作業要求。","答案":"否","解析":"該文件的制定者與適用對象是臺大外文系，不能據以認定他校規定。","來源":"臺大外文系｜學生使用生成式 AI 參考指引（2025.11.24）"},
+        {"題號":75,"主題":"課程規範","題目":"依臺大外文系指引，只要列出工具名，就交代了使用動機及使用範圍。","答案":"否","解析":"工具名稱沒有說明為何使用及用在哪裡。","來源":"臺大外文系｜學生使用生成式 AI 參考指引（2025.11.24）"},
+        {"題號":76,"主題":"研究責任","題目":"依臺大指引，AI 寫了一半草稿就應列為共同作者。","答案":"否","解析":"作者要能承擔責任，生成文字的比例不會讓 AI 取得作者資格。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":77,"主題":"研究責任","題目":"依臺大研究指引，研究者採用了 AI 的分析，仍要對研究判斷負責。","答案":"是","解析":"採用建議是人的決定，研究者仍須負最終責任。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":78,"主題":"研究責任","題目":"依臺大研究指引，利用 AI 協助翻譯後，研究者仍要確認意思有沒有改變。","答案":"是","解析":"翻譯也可能失真，研究者須確認原意。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":79,"主題":"研究責任","題目":"依臺大研究指引，揭露使用 AI 後，內容出錯的責任就轉給模型。","答案":"否","解析":"揭露協助方式與負責核實內容是兩件事。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":80,"主題":"研究責任","題目":"依臺大研究指引，原創貢獻和研究方法的選擇仍需要人的判斷。","答案":"是","解析":"AI 可以輔助研究，但方法與貢獻仍須研究者判斷。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":81,"主題":"揭露與紀錄","題目":"依臺大研究指引，保存初稿與人工修改，有助解釋研究者做過哪些判斷。","答案":"是","解析":"初稿與修訂紀錄有助重建人如何調整輸出。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":82,"主題":"揭露與紀錄","題目":"依臺大指引，只寫「曾使用科技」就交代了工具與使用方式。","答案":"否","解析":"籠統說法沒有指出實際工具和介入程度。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":83,"主題":"揭露與紀錄","題目":"依臺大研究指引，研究紀錄可以分開說明資料分析及寫作時如何使用 AI。","答案":"是","解析":"分階段紀錄能呈現研究與寫作中不同的協助方式。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":84,"主題":"揭露與紀錄","題目":"依臺大研究指引，只要最後有改字，先前用 AI 建立分析方法就不用交代。","答案":"否","解析":"修改文字不會消除工具對研究方法的實際影響。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":85,"主題":"揭露與紀錄","題目":"依臺大研究指引，記下採用某段 AI 建議的理由，有助日後回查。","答案":"是","解析":"採用理由能讓日後的審閱者理解決策過程。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":86,"主題":"研究資料保護","題目":"依臺大研究指引，只要研究需要，就可以把未公開的完整訪談上傳到任意平台。","答案":"否","解析":"未公開訪談可能有保密限制，使用前要評估平台及資料風險。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":87,"主題":"研究資料保護","題目":"依臺大研究指引，分析前先刪除不必要的識別資訊，可降低風險。","答案":"是","解析":"減少不必要的資料可降低個人被辨識的機會。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":88,"主題":"研究資料保護","題目":"依臺大研究指引，工具說不會外洩，就不需要評估研究資料的性質。","答案":"否","解析":"服務宣稱不能代替對資料敏感性和使用條件的評估。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":89,"主題":"研究資料保護","題目":"依臺大研究指引，使用 AI 生成的研究圖表時，應回查原始數據。","答案":"是","解析":"圖表可能標錯比例或數值，需比對原始數據。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":90,"主題":"研究資料保護","題目":"依臺大研究指引，審查中的保密文件只用來翻譯，就可以任意上傳。","答案":"否","解析":"用途是翻譯也不會解除審查資料的保密要求。","來源":"臺大｜生成式 AI 使用與研究誠信指引（115 年 6 月）"},
+        {"題號":91,"主題":"公務決策","題目":"依這份行政院指引，承辦人仍須對風險作最後判斷。","答案":"是","解析":"行政院指引第二點把最終判斷留給承辦人。","來源":"行政院｜所屬機關使用生成式 AI 參考指引（南臺網站存放）"},
+        {"題號":92,"主題":"公務決策","題目":"依行政院指引，只要工作量大，承辦人就能直接用未核實的 AI 回覆作唯一決策依據。","答案":"否","解析":"第五點沒有因工作量大就免除核實義務。","來源":"行政院｜所屬機關使用生成式 AI 參考指引（南臺網站存放）"},
+        {"題號":93,"主題":"公務決策","題目":"依行政院指引，這份指引允許用生成式 AI 代寫機密文書再人工簽名。","答案":"否","解析":"第三點明定機密文書須由承辦人親自撰寫。","來源":"行政院｜所屬機關使用生成式 AI 參考指引（南臺網站存放）"},
+        {"題號":94,"主題":"公務決策","題目":"依行政院指引，機關使用生成式 AI 輔助服務時應適當揭露。","答案":"是","解析":"第六點要求業務或服務使用 AI 輔助時適當揭露。","來源":"行政院｜所屬機關使用生成式 AI 參考指引（南臺網站存放）"},
+        {"題號":95,"主題":"公務決策","題目":"依行政院指引，承辦人只要取得兩個模型相同的答案，就完成了專業判斷。","答案":"否","解析":"兩個模型仍可能犯同樣的錯，不能代替承辦人判斷。","來源":"行政院｜所屬機關使用生成式 AI 參考指引（南臺網站存放）"},
+        {"題號":96,"主題":"誰發布的指引","題目":"就南臺轉知行政院指引的公告而言，看到網址是南臺科大，就能認定附件由南臺自行制定。","答案":"否","解析":"網站可以代為刊登，該公告明示為轉知。","來源":"南臺科大｜資安宣導轉知行政院指引"},
+        {"題號":97,"主題":"誰發布的指引","題目":"就南臺轉知行政院指引的公告而言，查文件時，應把轉知單位和原制定機關分開記錄。","答案":"是","解析":"記錄兩個角色有助讀者追查制定依據與適用範圍。","來源":"南臺科大｜資安宣導轉知行政院指引"},
+        {"題號":98,"主題":"誰發布的指引","題目":"就南臺轉知行政院指引的公告而言，只讀這則公告，無法得知個別老師是否允許用 AI 寫作業。","答案":"是","解析":"這則公告未列出各門課的作業授權方式。","來源":"南臺科大｜資安宣導轉知行政院指引"},
+        {"題號":99,"主題":"誰發布的指引","題目":"就南臺轉知行政院指引的公告而言，這則轉知公告本身就證明南臺所有課程都禁止使用 AI。","答案":"否","解析":"轉知行政院文件不能證明全校各課均禁止使用。","來源":"南臺科大｜資安宣導轉知行政院指引"},
+        {"題號":100,"主題":"誰發布的指引","題目":"就南臺轉知行政院指引的公告而言，要判斷某門課能否用 AI，還需要查看該課的要求。","答案":"是","解析":"個別課程的作業要求須回到課綱或教師說明核對。","來源":"南臺科大｜資安宣導轉知行政院指引"}
+      ];
+
+      const BROKERS = [
+        "wss://broker.emqx.io:8084/mqtt",
+        "wss://broker.hivemq.com:8884/mqtt"
+      ];
+      const LOBBY_TOPIC = "ai_familiar_pk_v2/lobby";
+      const BC_NAME = "ai_familiar_pk_v2_bc";
+
+      const $ = (id) => document.getElementById(id);
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $("toastBox");
+        el.textContent = msg;
+        el.classList.remove("hidden");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add("hidden"), 2800);
+      }
+
+      const state = {
+        tab: "solo",
+        role: "player",
+        count: 10,
+        mode: "direct",
+        voiceEnabled: true,
+        questions: [],
+        index: 0,
+        score: 0,
+        timer: 15,
+        timerId: null,
+        locked: false,
+        history: [],
+        isPracticeWrong: false,
+        filterWrong: false,
+        audioCtx: null,
+        myId: "p_" + Math.random().toString(36).slice(2, 9),
+        nickname: localStorage.getItem("ai_pk_nick") || ("玩家_" + Math.floor(100 + Math.random() * 900)),
+        room: "",
+        isHost: false,
+        isPublic: true,
+        mpCount: 10,
+        mpMode: "direct",
+        mpStatus: "lobby",
+        players: {},
+        publicRooms: {},
+        mqttClient: null,
+        bc: null,
+        heartbeatId: null,
+        lobbyCleanupId: null,
+        mpClaimedBy: null
+      };
+
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = copy[i];
+          copy[i] = copy[j];
+          copy[j] = tmp;
+        }
+        return copy;
+      }
+
+      function buildDeck(count) {
+        const deck = [];
+        while (deck.length < count) {
+          deck.push.apply(deck, shuffle(QUESTIONS));
+        }
+        return deck.slice(0, count);
+      }
+
+      function unlockAudio() {
+        try {
+          if (!state.audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) state.audioCtx = new Ctx();
+          }
+          if (state.audioCtx && state.audioCtx.state === "suspended") {
+            state.audioCtx.resume();
+          }
+        } catch (err) {}
+      }
+
+      function playTone(freq, duration, type) {
+        if (!state.voiceEnabled) return;
+        try {
+          unlockAudio();
+          if (!state.audioCtx) return;
+          const osc = state.audioCtx.createOscillator();
+          const gain = state.audioCtx.createGain();
+          osc.type = type || "sine";
+          osc.frequency.value = freq;
+          gain.gain.value = 0.08;
+          osc.connect(gain);
+          gain.connect(state.audioCtx.destination);
+          osc.start();
+          osc.stop(state.audioCtx.currentTime + (duration || 0.14));
+        } catch (err) {}
+      }
+
+      function speak(text, onDone) {
+        if (!state.voiceEnabled || !("speechSynthesis" in window)) {
+          if (onDone) setTimeout(onDone, 900);
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = "zh-TW";
+          utter.onend = function () { if (onDone) onDone(); };
+          utter.onerror = function () { if (onDone) setTimeout(onDone, 600); };
+          window.speechSynthesis.speak(utter);
+        } catch (err) {
+          if (onDone) setTimeout(onDone, 900);
+        }
+      }
+
+      function showScreen(name) {
+        ["homeScreen", "mpLobbyScreen", "gameScreen", "resultScreen"].forEach(function (id) {
+          $(id).classList.toggle("hidden", id !== name);
+        });
+        const showAnswers = name === "gameScreen" && !(state.tab === "solo" && state.role === "judge");
+        $("answerGrid").classList.toggle("hidden", !showAnswers);
+        $("appRoot").classList.toggle("game-active-pad", showAnswers);
+      }
+
+      function switchHomeTab(tab) {
+        state.tab = tab;
+        $("tabSoloBtn").classList.toggle("active", tab === "solo");
+        $("tabMpBtn").classList.toggle("active", tab === "mp");
+        $("soloSetup").classList.toggle("hidden", tab !== "solo");
+        $("mpSetup").classList.toggle("hidden", tab !== "mp");
+        showScreen("homeScreen");
+        if (tab === "mp") {
+          ensureBroadcastChannel();
+          connectMqttWithFallback();
+          renderPublicRooms();
+        }
+      }
+
+      function clearTimer() {
+        if (state.timerId) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+      }
+
+      function startCountdown(onTimeout) {
+        clearTimer();
+        state.timer = 15;
+        $("timerBadge").textContent = "15s";
+        $("timerBar").style.width = "100%";
+        state.timerId = setInterval(function () {
+          state.timer -= 1;
+          $("timerBadge").textContent = Math.max(0, state.timer) + "s";
+          $("timerBar").style.width = Math.max(0, (state.timer / 15) * 100) + "%";
+          if (state.timer <= 3 && state.timer > 0) playTone(680, 0.06, "triangle");
+          if (state.timer <= 0) {
+            clearTimer();
+            onTimeout();
+          }
+        }, 1000);
+      }
+
+      function setAnswersEnabled(enabled) {
+        $("btnYes").disabled = !enabled;
+        $("btnNo").disabled = !enabled;
+      }
+
+      /* ---------- 單人模式 ---------- */
+      function startSoloGame(customQuestions, isPractice) {
+        unlockAudio();
+        clearTimer();
+        state.isPracticeWrong = !!isPractice;
+        state.questions = customQuestions ? shuffle(customQuestions) : buildDeck(state.count);
+        state.index = 0;
+        state.score = 0;
+        state.history = [];
+        $("mpScoreboardCard").classList.add("hidden");
+        $("practiceBadge").classList.toggle("hidden", !state.isPracticeWrong);
+        $("historyFilterRow").classList.remove("hidden");
+        showScreen("gameScreen");
+        loadSoloQuestion();
+      }
+
+      function loadSoloQuestion() {
+        const q = state.questions[state.index];
+        if (!q) {
+          finishSoloGame();
+          return;
+        }
+        state.locked = false;
+        $("qCounter").textContent = "第 " + (state.index + 1) + " / " + state.questions.length + " 題";
+        $("qTopic").textContent = q.主題;
+        $("scoreBadge").textContent = "得分：" + state.score;
+        $("questionText").textContent = q.題目;
+        $("feedbackBox").classList.add("hidden");
+        $("nextQuestionBtn").classList.add("hidden");
+        $("judgeRevealBtn").classList.toggle("hidden", state.role !== "judge");
+        setAnswersEnabled(false);
+
+        const afterVoice = function () {
+          if (state.locked) return;
+          if (state.role === "player") {
+            setAnswersEnabled(true);
+            startCountdown(function () { answerSolo(null, false); });
+          } else if (state.role === "spectator") {
+            startCountdown(function () {});
+            setTimeout(function () {
+              if (!state.locked) {
+                const aiPick = Math.random() < 0.75 ? q.答案 : (q.答案 === "是" ? "否" : "是");
+                answerSolo(aiPick, true);
+              }
+            }, 2200);
+          } else {
+            startCountdown(function () {});
+          }
+        };
+
+        if (state.mode === "direct") {
+          if (state.role === "player") setAnswersEnabled(true);
+          startCountdown(function () { answerSolo(null, false); });
+          speak(q.題目);
+        } else {
+          speak(q.題目, afterVoice);
+        }
+      }
+
+      function answerSolo(choice, isAi) {
+        if (state.locked) return;
+        state.locked = true;
+        clearTimer();
+        setAnswersEnabled(false);
+        const q = state.questions[state.index];
+        let delta = 0;
+        let statusText = "";
+        if (choice === null) {
+          delta = -1;
+          statusText = "⏰ 時間到！扣 1 分";
+          playTone(220, 0.25, "sawtooth");
+        } else if (choice === q.答案) {
+          delta = 1;
+          statusText = (isAi ? "🤖 AI 答對！" : "✅ 答對！") + " +1 分";
+          playTone(880, 0.16, "sine");
+        } else {
+          delta = -1;
+          statusText = (isAi ? "🤖 AI 答錯！" : "❌ 答錯！") + " -1 分";
+          playTone(240, 0.25, "sawtooth");
+        }
+        state.score += delta;
+        $("scoreBadge").textContent = "得分：" + state.score;
+        state.history.push({
+          題號: q.題號,
+          主題: q.主題,
+          題目: q.題目,
+          答案: q.答案,
+          解析: q.解析,
+          來源: q.來源,
+          choice: choice || "逾時",
+          delta: delta
+        });
+        $("feedbackBox").classList.remove("hidden");
+        $("feedbackBox").innerHTML =
+          "<strong>" + statusText + "</strong>（正解：<b>" + q.答案 + "</b>）" +
+          "<div class=\"muted\" style=\"margin-top:6px;\">" + q.解析 + "</div>";
+        $("nextQuestionBtn").classList.remove("hidden");
+        $("judgeRevealBtn").classList.add("hidden");
+      }
+
+      function finishSoloGame() {
+        clearTimer();
+        showScreen("resultScreen");
+        const wrong = state.history.filter(function (h) { return h.delta < 0; });
+        $("resultTitle").textContent = state.isPracticeWrong ? "🎯 錯題練習完成！" : "🏆 比賽結算";
+        $("resultSummary").textContent =
+          "最終得分：" + state.score + " 分｜共 " + state.history.length + " 題｜錯題/逾時：" + wrong.length + " 題";
+        const pBtn = $("practiceWrongBtn");
+        if (wrong.length > 0) {
+          pBtn.classList.remove("hidden");
+          pBtn.textContent = "🎯 錯題練習 (" + wrong.length + " 題)";
+        } else {
+          pBtn.classList.add("hidden");
+        }
+        state.filterWrong = wrong.length > 0;
+        renderHistory();
+      }
+
+      function renderHistory() {
+        const list = state.history.filter(function (h) {
+          return !state.filterWrong || h.delta < 0;
+        });
+        $("historyList").innerHTML = list.length
+          ? list.map(function (h) {
+              return "<div class=\"history-item\">" +
+                "<div><strong>[" + h.主題 + "] " + h.題目 + "</strong></div>" +
+                "<div class=\"muted\">作答：" + h.choice + "｜正解：" + h.答案 + "｜" + (h.delta >= 0 ? "+1" : "-1") + " 分</div>" +
+                "<div class=\"muted\">" + h.解析 + "</div>" +
+              "</div>";
+            }).join("")
+          : "<div class=\"muted\">目前沒有符合的紀錄。</div>";
+      }
+
+      /* ---------- 多人線上 PK ---------- */
+      function ensureBroadcastChannel() {
+        if (state.bc || !("BroadcastChannel" in window)) return;
+        try {
+          state.bc = new BroadcastChannel(BC_NAME);
+          state.bc.onmessage = function (ev) {
+            if (ev && ev.data && ev.data.type) handleNetworkMessage(ev.data);
+          };
+        } catch (err) {}
+      }
+
+      function setNetStatus(cls, text) {
+        $("mpNetDot").className = "status-dot " + cls;
+        $("mpNetText").textContent = text;
+      }
+
+      function roomTopic(code) {
+        return "ai_familiar_pk_v2/room/" + code;
+      }
+
+      function connectMqttWithFallback() {
+        if (state.mqttClient && state.mqttClient.connected) return;
+        if (typeof window.mqtt === "undefined") {
+          setNetStatus("warn", "本機同步模式（BroadcastChannel）");
+          return;
+        }
+        let idx = 0;
+        const tryConnect = function () {
+          const url = BROKERS[idx % BROKERS.length];
+          idx += 1;
+          setNetStatus("warn", "連線中...");
+          try {
+            const client = window.mqtt.connect(url, {
+              reconnectPeriod: 4000,
+              connectTimeout: 5000,
+              clientId: state.myId + "_" + Math.random().toString(36).slice(2, 6)
+            });
+            client.on("connect", function () {
+              state.mqttClient = client;
+              setNetStatus("ok", "已連線（跨裝置即時同步）");
+              client.subscribe(LOBBY_TOPIC);
+              if (state.room) client.subscribe(roomTopic(state.room));
+              announceRoomIfHost();
+              announcePresence();
+            });
+            client.on("message", function (topic, payload) {
+              try {
+                handleNetworkMessage(JSON.parse(payload.toString()));
+              } catch (err) {}
+            });
+            client.on("error", function () {
+              if (idx < BROKERS.length) setTimeout(tryConnect, 600);
+              else setNetStatus("warn", "本機同步模式（BroadcastChannel）");
+            });
+          } catch (err) {
+            setNetStatus("warn", "本機同步模式（BroadcastChannel）");
+          }
+        };
+        tryConnect();
+      }
+
+      function publishMsg(topic, msg) {
+        try {
+          const payload = JSON.stringify(msg);
+          if (state.mqttClient && state.mqttClient.connected) {
+            state.mqttClient.publish(topic, payload);
+          }
+          if (state.bc) {
+            state.bc.postMessage(msg);
+          }
+        } catch (err) {}
+      }
+
+      function announceRoomIfHost() {
+        if (!state.room || !state.isHost) return;
+        publishMsg(LOBBY_TOPIC, {
+          type: "lobby_room",
+          room: state.room,
+          hostName: state.nickname,
+          isPublic: state.isPublic && state.mpStatus === "lobby",
+          mode: state.mpMode,
+          count: state.mpCount,
+          playersCount: Object.keys(state.players).length,
+          ts: Date.now()
+        });
+      }
+
+      function announcePresence() {
+        if (!state.room) return;
+        publishMsg(roomTopic(state.room), {
+          type: "presence",
+          room: state.room,
+          id: state.myId,
+          name: state.nickname,
+          score: (state.players[state.myId] && state.players[state.myId].score) || 0,
+          isHost: state.isHost,
+          ts: Date.now()
+        });
+      }
+
+      function renderPublicRooms() {
+        const now = Date.now();
+        const rooms = Object.values(state.publicRooms).filter(function (r) {
+          return r.isPublic && now - r.ts < 15000 && r.room !== state.room;
+        });
+        const el = $("mpPublicRoomsList");
+        if (!rooms.length) {
+          el.innerHTML = "目前尚無公開房間，你可以點上方「⚡ 快速配對」或「✨ 建立房間」當房主！";
+          return;
+        }
+        el.innerHTML = rooms.map(function (r) {
+          return "<div class=\"room-item\">" +
+            "<div><strong>房號 " + r.room + "</strong> · 房主：" + r.hostName +
+            "<div class=\"muted\">" + (r.mode === "listen" ? "🎧 聽完題目才作答" : "⚡ 直接作答") + "｜" + r.count + " 題｜" + r.playersCount + " 人</div></div>" +
+            "<button class=\"btn btn-primary join-pub-btn\" data-room=\"" + r.room + "\" type=\"button\">加入</button>" +
+          "</div>";
+        }).join("");
+        el.querySelectorAll(".join-pub-btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            joinMpRoom(btn.dataset.room, false);
+          });
+        });
+      }
+
+      function joinMpRoom(code, asHost) {
+        unlockAudio();
+        const clean = (code || "").trim().toUpperCase();
+        if (!clean) {
+          showToast("請先輸入房號！");
+          return;
+        }
+        state.nickname = ($("mpNicknameInput").value || state.nickname).trim() || "玩家";
+        localStorage.setItem("ai_pk_nick", state.nickname);
+        state.room = clean;
+        state.isHost = !!asHost;
+        state.isPublic = $("mpPublicCheck").checked;
+        state.mpCount = Number($("mpCountSelect").value) || 10;
+        state.mpMode = $("mpModeSelect").value;
+        state.mpStatus = "lobby";
+        state.players = {};
+        state.players[state.myId] = {
+          id: state.myId,
+          name: state.nickname,
+          score: 0,
+          isHost: !!asHost,
+          ts: Date.now()
+        };
+
+        ensureBroadcastChannel();
+        connectMqttWithFallback();
+        if (state.mqttClient && state.mqttClient.connected) {
+          state.mqttClient.subscribe(roomTopic(clean));
+        }
+        enterLobbyScreen();
+        announcePresence();
+        announceRoomIfHost();
+        startMpLoops();
+      }
+
+      function enterLobbyScreen() {
+        $("lobbyRoomCode").textContent = state.room;
+        $("lobbyPublicBadge").textContent = state.isPublic ? "公開房" : "私人房";
+        $("lobbyMeta").textContent = "模式：" + (state.mpMode === "listen" ? "大家聽完題目才可以作答" : "直接作答") + "｜題數：" + state.mpCount + " 題";
+        $("hostControls").classList.toggle("hidden", !state.isHost);
+        $("guestWaitText").classList.toggle("hidden", state.isHost);
+        renderLobbyPlayers();
+        showScreen("mpLobbyScreen");
+      }
+
+      function renderLobbyPlayers() {
+        const list = Object.values(state.players);
+        $("lobbyPlayers").innerHTML = list.map(function (p) {
+          return "<span class=\"player-chip\">" + (p.isHost ? "👑 " : "") + p.name + "（" + (p.score || 0) + " 分）</span>";
+        }).join("");
+      }
+
+      function startMpLoops() {
+        clearInterval(state.heartbeatId);
+        clearInterval(state.lobbyCleanupId);
+        state.heartbeatId = setInterval(function () {
+          announcePresence();
+          announceRoomIfHost();
+        }, 4000);
+        state.lobbyCleanupId = setInterval(renderPublicRooms, 3000);
+      }
+
+      function handleNetworkMessage(msg) {
+        if (msg.type === "lobby_room") {
+          if (!msg.isPublic) delete state.publicRooms[msg.room];
+          else state.publicRooms[msg.room] = msg;
+          renderPublicRooms();
+          return;
+        }
+        if (msg.room !== state.room) return;
+        if (msg.type === "presence") {
+          const prev = state.players[msg.id];
+          state.players[msg.id] = {
+            id: msg.id,
+            name: msg.name,
+            score: typeof msg.score === "number" ? msg.score : (prev ? prev.score : 0),
+            isHost: !!msg.isHost,
+            ts: Date.now()
+          };
+          renderLobbyPlayers();
+          renderMpScoreboard();
+        } else if (msg.type === "start_game") {
+          state.questions = msg.questions;
+          state.mpMode = msg.mode;
+          state.mpStatus = "playing";
+          state.index = 0;
+          $("mpScoreboardCard").classList.remove("hidden");
+          $("practiceBadge").classList.add("hidden");
+          $("historyFilterRow").classList.add("hidden");
+          showScreen("gameScreen");
+          loadMpQuestion();
+        } else if (msg.type === "answer" && state.isHost) {
+          if (state.mpClaimedBy || state.locked) return;
+          const q = state.questions[state.index];
+          if (!q) return;
+          state.mpClaimedBy = msg.playerId;
+          const correct = msg.choice === q.答案;
+          const delta = correct ? 1 : -1;
+          if (state.players[msg.playerId]) {
+            state.players[msg.playerId].score = (state.players[msg.playerId].score || 0) + delta;
+          }
+          publishMsg(roomTopic(state.room), {
+            type: "claim_result",
+            room: state.room,
+            winnerId: msg.playerId,
+            winnerName: msg.playerName,
+            choice: msg.choice,
+            correct: correct,
+            delta: delta,
+            answer: q.答案,
+            explanation: q.解析,
+            players: state.players
+          });
+        } else if (msg.type === "claim_result") {
+          state.locked = true;
+          clearTimer();
+          setAnswersEnabled(false);
+          state.players = msg.players || state.players;
+          renderMpScoreboard();
+          const isMe = msg.winnerId === state.myId;
+          const fb = $("feedbackBox");
+          fb.classList.remove("hidden");
+          if (isMe) {
+            fb.innerHTML =
+              "<strong>" + (msg.correct ? "✅ 你搶答對了！+1 分" : "❌ 你搶答錯了！-1 分") + "</strong>（正解：<b>" + msg.answer + "</b>）" +
+              "<div class=\"muted\" style=\"margin-top:6px;\">" + msg.explanation + "</div>";
+            playTone(msg.correct ? 880 : 240, 0.2, msg.correct ? "sine" : "sawtooth");
+          } else {
+            fb.innerHTML =
+              "<strong>太慢回答！本題已被 " + msg.winnerName + " 搶答（你不扣分）</strong>（正解：<b>" + msg.answer + "</b>）" +
+              "<div class=\"muted\" style=\"margin-top:6px;\">" + msg.explanation + "</div>";
+          }
+          if (state.isHost) $("nextQuestionBtn").classList.remove("hidden");
+        } else if (msg.type === "next_q") {
+          state.index = msg.index;
+          loadMpQuestion();
+        } else if (msg.type === "game_over") {
+          state.players = msg.players || state.players;
+          state.mpStatus = "lobby";
+          showScreen("resultScreen");
+          const ranked = Object.values(state.players).sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
+          $("resultTitle").textContent = "🏆 多人 PK 頒獎台";
+          $("resultSummary").textContent = ranked.map(function (p, i) {
+            return "#" + (i + 1) + " " + p.name + "（" + (p.score || 0) + " 分）";
+          }).join("  ｜  ");
+          $("practiceWrongBtn").classList.add("hidden");
+          $("historyFilterRow").classList.add("hidden");
+          $("historyList").innerHTML = ranked.map(function (p, i) {
+            return "<div class=\"history-item\"><strong>#" + (i + 1) + " " + p.name + "</strong> — " + (p.score || 0) + " 分</div>";
+          }).join("");
+        }
+      }
+
+      function loadMpQuestion() {
+        const q = state.questions[state.index];
+        if (!q) {
+          if (state.isHost) {
+            publishMsg(roomTopic(state.room), { type: "game_over", room: state.room, players: state.players });
+          }
+          return;
+        }
+        state.locked = false;
+        state.mpClaimedBy = null;
+        $("qCounter").textContent = "第 " + (state.index + 1) + " / " + state.questions.length + " 題";
+        $("qTopic").textContent = q.主題;
+        $("scoreBadge").textContent = "得分：" + ((state.players[state.myId] && state.players[state.myId].score) || 0);
+        $("questionText").textContent = q.題目;
+        $("feedbackBox").classList.add("hidden");
+        $("nextQuestionBtn").classList.add("hidden");
+        $("judgeRevealBtn").classList.add("hidden");
+        setAnswersEnabled(false);
+        renderMpScoreboard();
+
+        const openBuzz = function () {
+          if (state.locked) return;
+          setAnswersEnabled(true);
+          startCountdown(function () {
+            if (state.isHost && !state.locked) {
+              publishMsg(roomTopic(state.room), {
+                type: "claim_result",
+                room: state.room,
+                winnerId: null,
+                winnerName: "無人搶答",
+                choice: "逾時",
+                correct: false,
+                delta: 0,
+                answer: q.答案,
+                explanation: q.解析,
+                players: state.players
+              });
+            }
+          });
+        };
+
+        if (state.mpMode === "direct") {
+          openBuzz();
+          speak(q.題目);
+        } else {
+          speak(q.題目, openBuzz);
+        }
+      }
+
+      function renderMpScoreboard() {
+        const list = Object.values(state.players).sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
+        $("mpScoreboardList").innerHTML = list.map(function (p, i) {
+          return "<div class=\"history-item\">#" + (i + 1) + " <strong>" + p.name + "</strong> " + (p.isHost ? "👑" : "") + " — <b>" + (p.score || 0) + " 分</b></div>";
+        }).join("");
+      }
+
+      /* ---------- 事件綁定 ---------- */
+      function bindEvents() {
+        $("tabSoloBtn").addEventListener("click", function () { switchHomeTab("solo"); });
+        $("tabMpBtn").addEventListener("click", function () { switchHomeTab("mp"); });
+        $("homeBtn").addEventListener("click", function () { clearTimer(); showScreen("homeScreen"); });
+        $("backHomeResultBtn").addEventListener("click", function () { clearTimer(); showScreen("homeScreen"); });
+
+        $("voiceToggleBtn").addEventListener("click", function () {
+          state.voiceEnabled = !state.voiceEnabled;
+          $("voiceToggleBtn").textContent = state.voiceEnabled ? "🔊 語音：開" : "🔇 語音：關";
+        });
+
+        document.querySelectorAll("#roleGrid .choice").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            state.role = btn.dataset.role;
+            document.querySelectorAll("#roleGrid .choice").forEach(function (b) {
+              b.classList.toggle("active", b === btn);
+            });
+          });
+        });
+
+        document.querySelectorAll("#countGrid .btn").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            state.count = Number(btn.dataset.count);
+            document.querySelectorAll("#countGrid .btn").forEach(function (b) {
+              b.classList.toggle("btn-primary", b === btn);
+            });
+          });
+        });
+
+        document.querySelectorAll("#soloModeGrid .choice").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            state.mode = btn.dataset.mode;
+            document.querySelectorAll("#soloModeGrid .choice").forEach(function (b) {
+              b.classList.toggle("active", b === btn);
+            });
+          });
+        });
+
+        $("startSoloBtn").addEventListener("click", function () { startSoloGame(null, false); });
+
+        const handleAnswerClick = function (choice) {
+          if (state.tab === "solo") {
+            answerSolo(choice, false);
+          } else if (state.tab === "mp" && !state.locked) {
+            setAnswersEnabled(false);
+            publishMsg(roomTopic(state.room), {
+              type: "answer",
+              room: state.room,
+              playerId: state.myId,
+              playerName: state.nickname,
+              choice: choice
+            });
+          }
+        };
+
+        $("btnYes").addEventListener("click", function () { handleAnswerClick("是"); });
+        $("btnNo").addEventListener("click", function () { handleAnswerClick("否"); });
+
+        $("replayVoiceBtn").addEventListener("click", function () {
+          const q = state.questions[state.index];
+          if (q) speak(q.題目);
+        });
+
+        $("judgeRevealBtn").addEventListener("click", function () {
+          const q = state.questions[state.index];
+          if (!q) return;
+          clearTimer();
+          $("feedbackBox").classList.remove("hidden");
+          $("feedbackBox").innerHTML = "<strong>⚖️ 正解：" + q.答案 + "</strong><div class=\"muted\" style=\"margin-top:6px;\">" + q.解析 + "</div>";
+          $("nextQuestionBtn").classList.remove("hidden");
+        });
+
+        $("nextQuestionBtn").addEventListener("click", function () {
+          if (state.tab === "solo") {
+            state.index += 1;
+            loadSoloQuestion();
+          } else if (state.tab === "mp" && state.isHost) {
+            const nextIdx = state.index + 1;
+            if (nextIdx >= state.questions.length) {
+              publishMsg(roomTopic(state.room), { type: "game_over", room: state.room, players: state.players });
+            } else {
+              publishMsg(roomTopic(state.room), { type: "next_q", room: state.room, index: nextIdx });
+            }
+          }
+        });
+
+        $("practiceWrongBtn").addEventListener("click", function () {
+          const wrong = state.history.filter(function (h) { return h.delta < 0; });
+          if (wrong.length) startSoloGame(wrong, true);
+        });
+
+        $("playAgainBtn").addEventListener("click", function () {
+          if (state.tab === "solo") startSoloGame(null, false);
+          else enterLobbyScreen();
+        });
+
+        $("filterAllBtn").addEventListener("click", function () { state.filterWrong = false; renderHistory(); });
+        $("filterWrongBtn").addEventListener("click", function () { state.filterWrong = true; renderHistory(); });
+
+        $("mpReconnectBtn").addEventListener("click", function () { connectMqttWithFallback(); });
+        $("mpRefreshLobbyBtn").addEventListener("click", function () {
+          publishMsg(LOBBY_TOPIC, { type: "lobby_ping", ts: Date.now() });
+          renderPublicRooms();
+          showToast("已重新整理公開房間列表");
+        });
+        $("mpCreateRoomBtn").addEventListener("click", function () {
+          const code = Math.random().toString(36).slice(2, 6).toUpperCase();
+          $("mpRoomInput").value = code;
+          joinMpRoom(code, true);
+        });
+        $("mpJoinRoomBtn").addEventListener("click", function () {
+          const code = $("mpRoomInput").value.trim().toUpperCase();
+          if (!code) {
+            showToast("請先輸入房號！");
+            return;
+          }
+          joinMpRoom(code, false);
+        });
+        $("mpQuickMatchBtn").addEventListener("click", function () {
+          const now = Date.now();
+          const rooms = Object.values(state.publicRooms)
+            .filter(function (r) { return r.isPublic && now - r.ts < 15000 && r.room !== state.room; })
+            .sort(function (a, b) { return (b.playersCount || 0) - (a.playersCount || 0); });
+          if (rooms.length > 0) {
+            joinMpRoom(rooms[0].room, false);
+          } else {
+            const code = Math.random().toString(36).slice(2, 6).toUpperCase();
+            $("mpRoomInput").value = code;
+            joinMpRoom(code, true);
+            showToast("目前無公開房，已為你自動建立新公開房！");
+          }
+        });
+        $("mpPublicCheck").addEventListener("change", function () {
+          state.isPublic = $("mpPublicCheck").checked;
+          announceRoomIfHost();
+        });
+        $("copyRoomLinkBtn").addEventListener("click", function () {
+          const url = location.origin + location.pathname + "?room=" + state.room;
+          try {
+            const ta = document.createElement("textarea");
+            ta.value = url;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+            showToast("已複製房間連結！");
+          } catch (err) {
+            showToast("房號：" + state.room);
+          }
+        });
+        $("leaveRoomBtn").addEventListener("click", function () {
+          clearInterval(state.heartbeatId);
+          state.room = "";
+          state.isHost = false;
+          showScreen("homeScreen");
+        });
+        $("mpStartGameBtn").addEventListener("click", function () {
+          if (!state.isHost) return;
+          const count = Number($("mpCountSelect").value) || 10;
+          const mode = $("mpModeSelect").value;
+          state.mpCount = count;
+          state.mpMode = mode;
+          state.mpStatus = "playing";
+          const deck = buildDeck(count);
+          publishMsg(roomTopic(state.room), {
+            type: "start_game",
+            room: state.room,
+            questions: deck,
+            mode: mode
+          });
+          announceRoomIfHost();
+        });
+
+        document.addEventListener("keydown", function (e) {
+          if ($("gameScreen").classList.contains("hidden")) return;
+          if ($("btnYes").disabled) return;
+          if (["o", "O", "y", "Y", "ArrowLeft", "1"].indexOf(e.key) !== -1) handleAnswerClick("是");
+          if (["x", "X", "n", "N", "ArrowRight", "2"].indexOf(e.key) !== -1) handleAnswerClick("否");
+        });
+      }
+
+      function init() {
+        $("mpNicknameInput").value = state.nickname;
+        bindEvents();
+        ensureBroadcastChannel();
+        connectMqttWithFallback();
+        const params = new URLSearchParams(location.search);
+        const roomParam = params.get("room");
+        if (roomParam) {
+          switchHomeTab("mp");
+          $("mpRoomInput").value = roomParam.toUpperCase();
+          joinMpRoom(roomParam, false);
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
